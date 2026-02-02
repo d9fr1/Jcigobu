@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>توصيل المسواك - متوافق iPhone وAndroid</title>
+<style>
+  body { font-family:sans-serif; background:#f4f4f9; color:#333; margin:0; padding:0;}
+  .container { max-width:900px; margin:20px auto; padding:20px; background:#fff; border-radius:10px; box-shadow:0 0 15px rgba(0,0,0,0.1);}
+  h2 { text-align:center; color:#4b0082; margin-bottom:20px; }
+  input, textarea, button { width:100%; padding:10px; margin-top:10px; border-radius:5px; border:1px solid #ccc; }
+  textarea { resize:none; }
+  button { cursor:pointer; border:none; font-weight:bold; }
+  .send { background:#4b0082; color:#fff; }
+  .status { margin-top:20px; padding:15px; background:#eee; border-radius:10px; font-weight:bold; text-align:center; }
+  .products { display:flex; flex-wrap:wrap; gap:20px; margin-top:20px; }
+  .product { flex:1 1 200px; background:#fafafa; border-radius:10px; padding:15px; text-align:center; }
+  .product img { width:100px; height:100px; object-fit:cover; border-radius:10px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h2>توصيل المسواك والمواد</h2>
+
+<!-- بيانات المستخدم -->
+<div id="userForm">
+  <label>الاسم الكامل:</label>
+  <input type="text" id="name" placeholder="أدخل اسمك الكامل">
+  <label>رقم الهاتف:</label>
+  <input type="tel" id="phone" placeholder="077XXXXXXXX">
+  <label>العنوان / السكن:</label>
+  <input type="text" id="address" placeholder="عنوانك بالتفصيل">
+  <button class="send" onclick="saveUser()">حفظ البيانات</button>
+</div>
+
+<!-- المنتجات -->
+<div id="productsSection" class="hidden">
+  <h3>اختر منتجاتك</h3>
+  <div class="products" id="productsList"></div>
+  <label>ملاحظات إضافية:</label>
+  <textarea id="notes" rows="3" placeholder="اكتب أي ملاحظات"></textarea>
+  <button class="send" onclick="sendOrder()">إرسال الطلب</button>
+
+  <div class="status hidden" id="orderStatus">قيد المراجعة</div>
+  <div class="status hidden" id="totalPriceDisplay"></div>
+</div>
+</div>
+
+<script>
+const BOT_TOKEN = "8343003579:AAGzwZAJRKEODRUNfCYEW0wqOMJouvzwWJo";
+const CHAT_ID = "7795740688";
+const DELIVERY_FEE = 1000;
+
+// المنتجات القانونية والمتاحة
+const productsData = [
+  { name: "مسواك", price: 300, img: "https://i.imgur.com/1LkYxqT.png" },
+  { name: "طماطم", price: 500, img: "https://i.imgur.com/tomato.png" },
+  { name: "خيار", price: 400, img: "https://i.imgur.com/cucumber.png" }
+];
+
+// حفظ بيانات المستخدم
+function saveUser() {
+  const name = document.getElementById('name').value.trim();
+  const phone = document.getElementById('phone').value.trim();
+  const address = document.getElementById('address').value.trim();
+  if(!name || !phone || !address) { alert("الرجاء ملء جميع البيانات"); return; }
+  localStorage.setItem('user', JSON.stringify({name, phone, address}));
+  document.getElementById('userForm').classList.add('hidden');
+  document.getElementById('productsSection').classList.remove('hidden');
+  loadProducts();
+}
+
+// تحميل المنتجات
+function loadProducts() {
+  const list = document.getElementById('productsList');
+  productsData.forEach((p, idx)=>{
+    const div = document.createElement('div');
+    div.className = 'product';
+    div.innerHTML = `
+      <img src="${p.img}" alt="${p.name}">
+      <h3>${p.name}</h3>
+      <p>السعر: ${p.price} دينار</p>
+      <label>الكمية:</label>
+      <input type="number" id="qty${idx}" min="0" value="0" onchange="updateTotal()">
+    `;
+    list.appendChild(div);
+  });
+  updateTotal();
+}
+
+// حساب المجموع
+function updateTotal() {
+  let total = 0;
+  productsData.forEach((p, idx)=>{
+    const qty = parseInt(document.getElementById('qty'+idx).value) || 0;
+    total += qty * p.price;
+  });
+  document.getElementById('totalPriceDisplay').innerText = `السعر الإجمالي: ${total} دينار | مع التوصيل: ${total + DELIVERY_FEE} دينار`;
+}
+
+// إرسال الطلب
+function sendOrder() {
+  alert("الرجاء السماح بالوصول إلى موقعك عند الضغط على السماح.");
+  const user = JSON.parse(localStorage.getItem('user'));
+  if(!user) { alert("الرجاء تسجيل بياناتك أولاً"); return; }
+
+  const orderItems = [];
+  productsData.forEach((p, idx)=>{
+    const qty = parseInt(document.getElementById('qty'+idx).value) || 0;
+    if(qty>0) orderItems.push(`${p.name} × ${qty} = ${qty*p.price} دينار`);
+  });
+  if(orderItems.length === 0) { alert("اختر منتجاً واحداً على الأقل"); return; }
+
+  const notes = document.getElementById('notes').value;
+  const total = calculateTotal();
+  const final = total + DELIVERY_FEE;
+
+  const statusDiv = document.getElementById('orderStatus');
+  statusDiv.innerText = "قيد المراجعة";
+  statusDiv.classList.remove('hidden');
+
+  // طلب الموقع بطريقة آمنة ومتوافقة iPhone
+  if(navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const locationLink = `https://www.google.com/maps?q=${lat},${lon}`;
+
+      const message = `
+🛒 طلب جديد
+الاسم: ${user.name}
+الهاتف: ${user.phone}
+العنوان: ${user.address}
+المنتجات:
+${orderItems.join("\n")}
+ملاحظات: ${notes}
+السعر الإجمالي: ${total} دينار
+مع التوصيل: ${final} دينار
+الموقع: ${locationLink}
+      `;
+
+      // إرسال الطلب للبوت
+      fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,{
+        method:"POST",
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({chat_id:CHAT_ID, text:message})
+      }).then(()=>alert("تم إرسال الطلب. الحالة: قيد المراجعة"));
+
+      // محاكاة تحديث الحالة
+      setTimeout(()=>updateStatus("تم قبول الطلب"), 5000);
+      setTimeout(()=>updateStatus("الطلب في الطريق"), 10000);
+      setTimeout(()=>updateStatus("تم الاستلام"), 15000);
+
+    }, err=>{
+      alert("تعذر الوصول إلى موقعك: " + err.message + "\nتأكد من السماح للموقع في إعدادات Safari على iPhone.");
+    }, { enableHighAccuracy: true });
+  } else alert("متصفحك لا يدعم تحديد الموقع");
+}
+
+// حساب إجمالي المنتجات
+function calculateTotal() {
+  let total = 0;
+  productsData.forEach((p, idx)=>{
+    const qty = parseInt(document.getElementById('qty'+idx).value) || 0;
+    total += qty * p.price;
+  });
+  return total;
+}
+
+// تحديث تلقائي للسعر عند تغيير الكميات
+setInterval(updateTotal, 500);
+
+function updateStatus(text) {
+  document.getElementById('orderStatus').innerText = text;
+}
+</script>
+</body>
+</html>
